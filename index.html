@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Điểm danh học sinh</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; padding: 12px; }
+    .card { max-width: 480px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 4px 14px rgba(0,0,0,0.08); }
+    h2 { margin: 0 0 6px; font-size: 20px; text-align: center; color: #1e3a8a; }
+    .sub { text-align: center; font-size: 13px; color: #64748b; margin-bottom: 10px; }
+    .ticket-bar { text-align: center; font-size: 12px; font-weight: 700; color: #0369a1; background: #e0f2fe; padding: 6px 10px; border-radius: 8px; margin-bottom: 12px; }
+    .ticket-bar.expired { background: #fee2e2; color: #991b1b; }
+    .status-box { padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .st-wait { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+    .st-ok { background: #dcfce7; border: 1px solid #86efac; color: #166534; }
+    .st-warn { background: #fef9c3; border: 1px solid #fde047; color: #854d0e; }
+    .st-err { background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #334155; }
+    input[type="text"], input[type="email"], select { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; background: #fff; }
+    .camera-box { border: 2px solid #cbd5e1; border-radius: 12px; background: #0f172a; overflow: hidden; margin-bottom: 10px; position: relative; min-height: 240px; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+    #cameraVideo, #photoPreview { width: 100%; max-height: 380px; object-fit: cover; display: block; }
+    #cameraVideo.mirror { transform: scaleX(-1); }
+    .cam-badge { position: absolute; top: 8px; left: 8px; background: rgba(220,38,38,0.9); color: #fff; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; z-index: 2; }
+    .cam-err-box { color: #fef2f2; background: rgba(153,27,27,0.92); padding: 14px; text-align: center; font-size: 13px; line-height: 1.5; width: 100%; }
+    .cam-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 10px; }
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; display: inline-block; text-align: center; text-decoration: none; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-camera { background: #0f766e; color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: #334155; }
+    .btn-sm { width: auto; padding: 7px 11px; font-size: 12.5px; border-radius: 8px; white-space: nowrap; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .hidden { display: none !important; }
+    .tip { font-size: 12px; color: #64748b; text-align: center; margin-top: 10px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div id="loadingView" style="text-align:center; padding:30px 10px;">
+      Đang tải thông tin phiên điểm danh...
+    </div>
+
+    <div id="errorView" class="hidden" style="text-align:center; padding:24px 10px;">
+      <div style="font-size:42px; margin-bottom:8px;">⚠️</div>
+      <h2 style="color:#dc2626;" id="errorHeading">Không thể điểm danh</h2>
+      <p id="errorMsg" style="color:#475569; line-height:1.5; white-space:pre-line;"></p>
+    </div>
+
+    <!-- BƯỚC ĐỐI CHIẾU EMAIL (CHỈ HIỆN KHI GIÁO VIÊN BẬT TÙY CHỌN TRONG CHẾ ĐỘ ĐÓNG) -->
+    <div id="emailAuthView" class="hidden">
+      <h2 id="authTitle">Xác nhận tài khoản Google</h2>
+      <div class="sub" id="authSub"></div>
+
+      <div class="form-group">
+        <label>Nhập Gmail đã đăng ký với giáo viên (*)</label>
+        <input type="email" id="inpAuthEmail" placeholder="vd: tenhocsinh@gmail.com" autocomplete="email">
+      </div>
+
+      <div id="directEmailActions">
+        <button type="button" class="btn btn-primary" id="btnVerifyEmail" onclick="handleVerifyDirectEmail()">
+          Đối chiếu tài khoản &amp; Tiếp tục
+        </button>
+      </div>
+
+      <div id="otpEmailActions" class="hidden">
+        <button type="button" class="btn btn-outline" id="btnSendOtp" onclick="handleSendStudentOtp()" style="margin-bottom:10px;">
+          Gửi mã OTP 6 số về Gmail này
+        </button>
+        <div id="otpCodeWrap" class="hidden">
+          <div class="form-group">
+            <label>Nhập mã OTP 6 số từ hộp thư Gmail (*)</label>
+            <input type="text" id="inpStudentOtp" inputmode="numeric" maxlength="6" placeholder="Nhập 6 chữ số">
+          </div>
+          <button type="button" class="btn btn-primary" id="btnConfirmOtp" onclick="handleVerifyStudentOtp()">
+            Xác nhận OTP &amp; Tiếp tục
+          </button>
+        </div>
+      </div>
+
+      <p id="authErr" style="color:#dc2626; font-size:13px; text-align:center; margin-top:10px;"></p>
+      <div class="tip">Không yêu cầu đăng nhập hay cấp quyền Google — hệ thống chỉ đối chiếu đúng tài khoản bạn đã đăng ký với giáo viên.</div>
+    </div>
+
+    <!-- BIỂU MẪU ĐIỂM DANH & CAMERA TRỰC TIẾP -->
+    <div id="formView" class="hidden">
+      <h2 id="sessionTitle">Điểm danh</h2>
+      <div class="sub" id="sessionSub"></div>
+
+      <div id="ticketBar" class="ticket-bar hidden">
+        Phiên hợp lệ • Thời gian hoàn tất: <span id="ticketTimerText">04:00</span>
+      </div>
+
+      <!-- TRẠNG THÁI GPS -->
+      <div id="gpsBox" class="status-box st-wait">
+        <div id="gpsText">Chưa lấy vị trí. Bấm <strong>Lấy GPS</strong> để định vị.</div>
+        <button type="button" class="btn btn-outline btn-sm" id="btnGps" onclick="requestGPS()">Lấy GPS</button>
+      </div>
+
+      <!-- CHẾ ĐỘ ĐÓNG -->
+      <div id="closedInputs" class="hidden">
+        <div class="form-group">
+          <label>Lớp</label>
+          <select id="selLop" onchange="filterStudentsByClass()"></select>
+        </div>
+        <div class="form-group">
+          <label id="lblStudentSelect">Chọn học sinh</label>
+          <select id="selStudent"></select>
+        </div>
+      </div>
+
+      <!-- CHẾ ĐỘ MỞ / TỰ DO -->
+      <div id="openInputs" class="hidden">
+        <div class="form-group">
+          <label>Họ và tên (*)</label>
+          <input type="text" id="inpHoTen" placeholder="Nhập đầy đủ họ và tên">
+        </div>
+        <div class="form-group">
+          <label>Lớp / Đơn vị (*)</label>
+          <input type="text" id="inpLop" placeholder="VD: 12A2">
+        </div>
+        <div class="form-group">
+          <label>Mã học sinh (nếu có)</label>
+          <input type="text" id="inpMaHS" placeholder="Không bắt buộc">
+        </div>
+      </div>
+
+      <!-- CAMERA TRỰC TIẾP (CHẶN TUYỆT ĐỐI CHỌN ẢNH TỪ TỆP / THƯ VIỆN) -->
+      <div class="form-group">
+        <label>Chụp ảnh trực tiếp từ Camera (*) <span style="font-weight:400; color:#64748b;">(không cho phép tải từ thư viện)</span></label>
+        <div class="camera-box">
+          <span id="liveBadge" class="cam-badge hidden">● CAMERA TRỰC TIẾP</span>
+          <video id="cameraVideo" class="mirror hidden" autoplay playsinline webkit-playsinline muted></video>
+          <img id="photoPreview" class="hidden" alt="Ảnh đã chụp trực tiếp">
+          <div id="camIdleMsg" style="color:#cbd5e1; font-size:13px; padding:24px 14px; text-align:center;">
+            Bấm <strong>Bật Camera trực tiếp</strong> bên dưới để chụp khuôn mặt.
+          </div>
+          <div id="camErrBox" class="cam-err-box hidden"></div>
+        </div>
+
+        <button type="button" class="btn btn-camera" id="btnStartCam" onclick="startLiveCamera()" style="margin-bottom:8px;">
+          📷 Bật Camera trực tiếp
+        </button>
+
+        <div id="liveCamButtons" class="cam-actions hidden">
+          <button type="button" class="btn btn-camera" id="btnCapture" onclick="captureLiveFrame()" disabled>📷 Chụp ảnh ngay</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnSwitchCam" onclick="switchCamera()">🔄 Đổi Cam</button>
+        </div>
+
+        <button type="button" class="btn btn-outline hidden" id="btnRetake" onclick="retakePhoto()" style="margin-bottom:8px;">
+          📷 Chụp lại bằng Camera
+        </button>
+        <canvas id="canvas" class="hidden"></canvas>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="btnSubmit" onclick="handleSubmit()">Gửi điểm danh</button>
+      <div class="tip">
+        Chạy trực tiếp trên HTTPS gốc (không qua iframe) — hỗ trợ Camera &amp; GPS mượt mà trên Safari (iPhone) và Chrome (Android).
+      </div>
+    </div>
+
+    <div id="doneView" class="hidden" style="text-align:center; padding:16px 6px;">
+      <div style="font-size:44px;">✅</div>
+      <h2 style="color:#16a34a;">Đã gửi • Chờ giáo viên xác nhận</h2>
+      <div id="doneDetails" style="text-align:left; background:#f8fafc; border-radius:10px; padding:12px; font-size:14px; line-height:1.7; margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CẤU HÌNH DUY NHẤT CẦN SỬA TRƯỚC KHI ĐẨY LÊN GITHUB PAGES:
+    // Thay dòng bên dưới bằng đường link /exec của dự án Web (Google Apps Script).
+    // Ví dụ: const WEB_API_URL = 'https://script.google.com/macros/s/AKfycb.../exec';
+    // =========================================================================
+    const WEB_API_URL = 'https://script.google.com/macros/s/AKfycbxAizWC12vo2gFYAs6zjMrEy2-4ZbJsAw2Fsun2DYRluZgFCsooQWy7ZOmj4R7SLRJt/exec';
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const SESSION_ID = (urlParams.get('session') || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    const QR_TOKEN = (urlParams.get('t') || '').trim().replace(/[^a-zA-Z0-9]/g, '');
+
+    let sessionData = null;
+    let authMode = 'KHONG';
+    let stepTicket = '';
+    let submitTicket = '';
+    let verifiedEmail = '';
+    let ticketTimer = null;
+    let allStudents = [];
+    let hsLat = null, hsLng = null, hsAcc = null, liveDist = null;
+    let compressedBase64 = '', stamp = '';
+    let gpsRequestInProgress = false;
+    let videoStream = null;
+    let facingMode = 'user';
+
+    // Gọi dự án Web Apps Script bằng Content-Type: text/plain (không phát sinh CORS preflight)
+    async function callApi(op, args) {
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(WEB_API_URL)) {
+        throw new Error('Chưa cấu hình WEB_API_URL trong tệp index.html trên GitHub Pages.');
+      }
+      let res;
+      try {
+        res = await fetch(WEB_API_URL, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ op: op, args: args || [] })
+        });
+      } catch (e) {
+        throw new Error('Không kết nối được máy chủ điểm danh. Kiểm tra mạng Internet hoặc cấu hình triển khai dự án Web (Tôi / Bất kỳ ai).');
+      }
+      let parsed;
+      try {
+        parsed = await res.json();
+      } catch (e) {
+        throw new Error('Máy chủ trả về phản hồi không hợp lệ (HTTP ' + res.status + '). Kiểm tra lại quyền truy cập Web App là Bất kỳ ai.');
+      }
+      if (!parsed.ok) throw new Error(parsed.error || 'Không thể xử lý yêu cầu.');
+      return parsed.data;
+    }
+
+    function getDeviceId() {
+      try {
+        let id = localStorage.getItem('dd_device_id');
+        if (!id) {
+          id = 'DEV_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 8);
+          localStorage.setItem('dd_device_id', id);
+        }
+        return id;
+      } catch (e) { return 'UNKNOWN'; }
+    }
+
+    window.onload = function() {
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(WEB_API_URL)) {
+        showError('Chưa cấu hình đường dẫn máy chủ',
+          'Giáo viên hãy mở tệp index.html trên GitHub và thay giá trị WEB_API_URL bằng đường link /exec của dự án Web (Google Apps Script).');
+        return;
+      }
+      if (!SESSION_ID) {
+        showError('Chưa có mã phiên điểm danh',
+          'Trang này cần được mở bằng cách quét mã QR giáo viên chiếu trên lớp (có tham số ?session=...).');
+        return;
+      }
+      callApi('info', [SESSION_ID, QR_TOKEN])
+        .then(initStudentPage)
+        .catch(function(err) {
+          showError('Lỗi kết nối', err.message);
+        });
+    };
+
+    window.onbeforeunload = stopLiveCamera;
+
+    function showError(heading, msg) {
+      stopLiveCamera();
+      document.getElementById('loadingView').classList.add('hidden');
+      document.getElementById('emailAuthView').classList.add('hidden');
+      document.getElementById('formView').classList.add('hidden');
+      document.getElementById('errorHeading').innerText = heading;
+      document.getElementById('errorMsg').innerText = msg;
+      document.getElementById('errorView').classList.remove('hidden');
+    }
+
+    function initStudentPage(res) {
+      if (!res || !res.valid) {
+        showError((res && res.expiredQr) ? 'Mã QR đã hết hiệu lực' : 'Không thể điểm danh',
+          (res && res.message) ? res.message : 'Phiên điểm danh không hợp lệ.');
+        return;
+      }
+
+      sessionData = res.session;
+      authMode = res.authMode || 'KHONG';
+      document.getElementById('loadingView').classList.add('hidden');
+
+      if (res.needsEmail) {
+        stepTicket = res.stepTicket || '';
+        document.getElementById('emailAuthView').classList.remove('hidden');
+        document.getElementById('authTitle').innerText = sessionData.tenPhien;
+        document.getElementById('authSub').innerText = authMode === 'OTP_GMAIL'
+          ? 'Giáo viên bật xác thực Email bằng mã OTP 6 số cho phiên này.'
+          : 'Nhập đúng Gmail bạn đã đăng ký với giáo viên để đối chiếu.';
+        document.getElementById('directEmailActions').classList.toggle('hidden', authMode !== 'DOI_CHIEU');
+        document.getElementById('otpEmailActions').classList.toggle('hidden', authMode !== 'OTP_GMAIL');
+        try {
+          const lastMail = localStorage.getItem('dd32_last_email');
+          if (lastMail) document.getElementById('inpAuthEmail').value = lastMail;
+        } catch (e) {}
+        return;
+      }
+
+      submitTicket = res.submitTicket || '';
+      allStudents = res.students || [];
+      openAttendanceForm(res.classes || [], res.ticketTtlSec, false);
+    }
+
+    function handleVerifyDirectEmail() {
+      const email = document.getElementById('inpAuthEmail').value.trim().toLowerCase();
+      if (!email) { document.getElementById('authErr').innerText = 'Vui lòng nhập Gmail đã đăng ký.'; return; }
+      const btn = document.getElementById('btnVerifyEmail');
+      btn.disabled = true;
+      document.getElementById('authErr').style.color = '#1e40af';
+      document.getElementById('authErr').innerText = 'Đang đối chiếu với danh sách lớp...';
+
+      callApi('verifyEmail', [SESSION_ID, stepTicket, email])
+        .then(function(res) {
+          btn.disabled = false;
+          document.getElementById('authErr').innerText = '';
+          try { localStorage.setItem('dd32_last_email', res.email); } catch (e) {}
+          verifiedEmail = res.email;
+          submitTicket = res.submitTicket;
+          allStudents = [res.student];
+          document.getElementById('emailAuthView').classList.add('hidden');
+          openAttendanceForm([res.student.lop], res.ticketTtlSec, true);
+        })
+        .catch(function(err) {
+          btn.disabled = false;
+          document.getElementById('authErr').style.color = '#dc2626';
+          document.getElementById('authErr').innerText = err.message;
+        });
+    }
+
+    function handleSendStudentOtp() {
+      const email = document.getElementById('inpAuthEmail').value.trim().toLowerCase();
+      if (!email) { document.getElementById('authErr').innerText = 'Vui lòng nhập Gmail đã đăng ký.'; return; }
+      const btn = document.getElementById('btnSendOtp');
+      btn.disabled = true;
+      document.getElementById('authErr').style.color = '#1e40af';
+      document.getElementById('authErr').innerText = 'Đang kiểm tra danh sách và gửi mã OTP...';
+
+      callApi('studentOtpReq', [SESSION_ID, stepTicket, email])
+        .then(function(res) {
+          btn.disabled = false;
+          document.getElementById('authErr').style.color = '#166534';
+          document.getElementById('authErr').innerText = res.message;
+          document.getElementById('otpCodeWrap').classList.remove('hidden');
+          try { localStorage.setItem('dd32_last_email', email); } catch (e) {}
+        })
+        .catch(function(err) {
+          btn.disabled = false;
+          document.getElementById('authErr').style.color = '#dc2626';
+          document.getElementById('authErr').innerText = err.message;
+        });
+    }
+
+    function handleVerifyStudentOtp() {
+      const email = document.getElementById('inpAuthEmail').value.trim().toLowerCase();
+      const otp = document.getElementById('inpStudentOtp').value.trim();
+      const btn = document.getElementById('btnConfirmOtp');
+      btn.disabled = true;
+      document.getElementById('authErr').style.color = '#1e40af';
+      document.getElementById('authErr').innerText = 'Đang xác thực mã OTP...';
+
+      callApi('studentOtpVerify', [SESSION_ID, stepTicket, email, otp])
+        .then(function(res) {
+          btn.disabled = false;
+          document.getElementById('authErr').innerText = '';
+          verifiedEmail = res.email;
+          submitTicket = res.submitTicket;
+          allStudents = [res.student];
+          document.getElementById('emailAuthView').classList.add('hidden');
+          openAttendanceForm([res.student.lop], res.ticketTtlSec, true);
+        })
+        .catch(function(err) {
+          btn.disabled = false;
+          document.getElementById('authErr').style.color = '#dc2626';
+          document.getElementById('authErr').innerText = err.message;
+        });
+    }
+
+    function openAttendanceForm(classes, ttlSec, lockIdentity) {
+      document.getElementById('formView').classList.remove('hidden');
+      document.getElementById('sessionTitle').innerText = sessionData.tenPhien;
+      const modeDesc = sessionData.cheDo === 'DONG' ? 'Chế độ danh sách lớp' : 'Chế độ mở (Tự do)';
+      document.getElementById('sessionSub').textContent =
+        modeDesc + ' • Bán kính: ' + sessionData.banKinh + 'm' + (verifiedEmail ? (' • ' + verifiedEmail) : '');
+
+      if (ttlSec) startTicketCountdown(ttlSec);
+
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem('dd32_last_student') || '{}') || {}; } catch (e) {}
+
+      if (sessionData.cheDo === 'DONG') {
+        document.getElementById('closedInputs').classList.remove('hidden');
+        const selLop = document.getElementById('selLop');
+        selLop.innerHTML = '';
+        classes.forEach(function(lop) {
+          const opt = document.createElement('option');
+          opt.value = lop;
+          opt.textContent = 'Lớp ' + lop;
+          selLop.appendChild(opt);
+        });
+        if (!lockIdentity && saved.lop && classes.indexOf(saved.lop) !== -1) selLop.value = saved.lop;
+        filterStudentsByClass(lockIdentity ? allStudents[0].maHS : saved.maHS);
+        selLop.disabled = lockIdentity;
+        document.getElementById('selStudent').disabled = lockIdentity;
+        document.getElementById('lblStudentSelect').textContent = lockIdentity ? 'Học sinh đã đối chiếu Email' : 'Chọn học sinh';
+      } else {
+        document.getElementById('openInputs').classList.remove('hidden');
+        if (saved.hoTen) document.getElementById('inpHoTen').value = saved.hoTen;
+        if (saved.lop) document.getElementById('inpLop').value = saved.lop;
+        if (saved.maHS && saved.maHS !== 'TUDO') document.getElementById('inpMaHS').value = saved.maHS;
+      }
+
+      requestGPS();
+      startLiveCamera(true);
+    }
+
+    function startTicketCountdown(ttlSec) {
+      if (ticketTimer) clearInterval(ticketTimer);
+      const bar = document.getElementById('ticketBar');
+      const txt = document.getElementById('ticketTimerText');
+      bar.classList.remove('hidden', 'expired');
+      let left = ttlSec;
+      function render() {
+        const m = Math.floor(left / 60), s = left % 60;
+        txt.innerText = (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+      }
+      render();
+      ticketTimer = setInterval(function() {
+        left--;
+        if (left <= 0) {
+          clearInterval(ticketTimer);
+          bar.classList.add('expired');
+          bar.innerText = 'Đã hết thời gian chụp ảnh — vui lòng quét lại mã QR mới.';
+          document.getElementById('btnSubmit').disabled = true;
+          stopLiveCamera();
+          return;
+        }
+        render();
+      }, 1000);
+    }
+
+    function filterStudentsByClass(preselectMaHS) {
+      const selectedLop = document.getElementById('selLop').value;
+      const selStu = document.getElementById('selStudent');
+      selStu.innerHTML = '';
+      allStudents.filter(s => s.lop === selectedLop).forEach(function(s) {
+        const opt = document.createElement('option');
+        opt.value = s.maHS;
+        opt.textContent = s.maHS + ' - ' + s.hoTen;
+        opt.dataset.hoten = s.hoTen;
+        opt.dataset.lop = s.lop;
+        selStu.appendChild(opt);
+      });
+      if (preselectMaHS) selStu.value = preselectMaHS;
+    }
+
+    /* ==================== CAMERA TRỰC TIẾP TRÊN HTTPS GỐC (CHẠY MƯỢT IPHONE & ANDROID) ==================== */
+    function stopLiveCamera() {
+      if (videoStream) {
+        videoStream.getTracks().forEach(t => t.stop());
+        videoStream = null;
+      }
+      const video = document.getElementById('cameraVideo');
+      if (video) video.srcObject = null;
+      const badge = document.getElementById('liveBadge');
+      if (badge) badge.classList.add('hidden');
+    }
+
+    function startLiveCamera(isAutoInit) {
+      stopLiveCamera();
+      const video = document.getElementById('cameraVideo');
+      const errBox = document.getElementById('camErrBox');
+      const idleMsg = document.getElementById('camIdleMsg');
+      const btnCap = document.getElementById('btnCapture');
+      const btnStart = document.getElementById('btnStartCam');
+      const liveBtns = document.getElementById('liveCamButtons');
+
+      errBox.classList.add('hidden');
+      idleMsg.classList.remove('hidden');
+      idleMsg.innerText = 'Đang khởi động Camera trực tiếp...';
+      video.classList.add('hidden');
+      btnCap.disabled = true;
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        idleMsg.classList.add('hidden');
+        errBox.classList.remove('hidden');
+        errBox.innerHTML = 'Trình duyệt không hỗ trợ Camera trực tiếp. Hãy mở bằng <strong>Safari (iPhone)</strong> hoặc <strong>Chrome (Android)</strong>.';
+        btnStart.classList.remove('hidden');
+        liveBtns.classList.add('hidden');
+        return;
+      }
+
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      }).then(function(stream) {
+        videoStream = stream;
+        video.setAttribute('playsinline', '');
+        video.setAttribute('webkit-playsinline', '');
+        video.muted = true;
+        video.srcObject = stream;
+        video.classList.toggle('mirror', facingMode === 'user');
+        return video.play();
+      }).then(function() {
+        idleMsg.classList.add('hidden');
+        video.classList.remove('hidden');
+        document.getElementById('liveBadge').classList.remove('hidden');
+        btnStart.classList.add('hidden');
+        liveBtns.classList.remove('hidden');
+        btnCap.disabled = false;
+      }).catch(function(err) {
+        liveBtns.classList.add('hidden');
+        btnStart.classList.remove('hidden');
+        if (isAutoInit) {
+          // Trên iOS nếu cần thao tác chạm tay của người dùng để hiện hộp thoại cấp quyền Camera
+          idleMsg.classList.remove('hidden');
+          idleMsg.innerHTML = 'Bấm nút <strong>📷 Bật Camera trực tiếp</strong> bên dưới và chọn <strong>Cho phép</strong>.';
+          return;
+        }
+        idleMsg.classList.add('hidden');
+        errBox.classList.remove('hidden');
+        errBox.innerHTML = 'Không mở được Camera (' + err.name + ').<br>' +
+          'Hãy vào <strong>Cài đặt &gt; Safari/Chrome &gt; Camera</strong> chọn <strong>Cho phép</strong> rồi bấm <strong>Bật Camera trực tiếp</strong> lại.<br>' +
+          '<em>(Hệ thống không cho phép chọn ảnh từ thư viện)</em>';
+      });
+    }
+
+    function switchCamera() {
+      facingMode = (facingMode === 'user') ? 'environment' : 'user';
+      startLiveCamera(false);
+    }
+
+    function isBlankFrame(ctx, w, h) {
+      const data = ctx.getImageData(0, 0, w, h).data;
+      let sum = 0, sumSq = 0, count = 0;
+      const step = Math.max(4, Math.floor(data.length / 4000)) * 4;
+      for (let i = 0; i < data.length; i += step) {
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        sum += lum; sumSq += lum * lum; count++;
+      }
+      if (!count) return true;
+      const mean = sum / count;
+      const variance = (sumSq / count) - (mean * mean);
+      return mean < 6 && variance < 4;
+    }
+
+    function captureLiveFrame() {
+      if (gpsRequestInProgress) { alert('Vui lòng chờ đo GPS xong rồi bấm chụp lại.'); return; }
+      const video = document.getElementById('cameraVideo');
+      const tracks = videoStream ? videoStream.getVideoTracks() : [];
+      if (!videoStream || !videoStream.active || !tracks.length || tracks[0].readyState !== 'live' || !video.videoWidth) {
+        alert('Camera chưa sẵn sàng. Vui lòng bấm Bật Camera trực tiếp.');
+        startLiveCamera(false);
+        return;
+      }
+
+      const canvas = document.getElementById('canvas');
+      const maxDim = 640;
+      let targetW = video.videoWidth, targetH = video.videoHeight;
+      if (targetW > targetH && targetW > maxDim) { targetH = Math.round(targetH * (maxDim / targetW)); targetW = maxDim; }
+      else if (targetH >= targetW && targetH > maxDim) { targetW = Math.round(targetW * (maxDim / targetH)); targetH = maxDim; }
+
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      if (facingMode === 'user') { ctx.translate(targetW, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(video, 0, 0, targetW, targetH);
+      ctx.restore();
+
+      if (isBlankFrame(ctx, targetW, targetH)) {
+        alert('Khung hình Camera bị tối đen hoặc chưa kịp nhận hình. Vui lòng chờ 1 giây rồi chụp lại.');
+        return;
+      }
+
+      const iden = getCurrentIdentity();
+      stamp = JSON.stringify([iden, hsLat, hsLng, hsAcc]);
+      const nowStr = new Date().toLocaleString('vi-VN');
+      const distStr = (liveDist !== null) ? ('Cach GV: ' + liveDist + 'm') : 'Khong co GPS';
+      const line1 = (iden.hoTen || 'Hoc sinh') + (iden.lop ? (' - ' + iden.lop) : '');
+      const line2 = nowStr + ' | ' + distStr + ' | CAM-LIVE';
+      const line3 = (hsLat === null ? 'GPS —' : hsLat.toFixed(5) + ', ' + hsLng.toFixed(5)) + ' | ' + SESSION_ID.slice(-8);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+      ctx.fillRect(0, targetH - 62, targetW, 62);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(line1, 10, targetH - 43, targetW - 20);
+      ctx.font = '12px sans-serif';
+      ctx.fillText(line2, 10, targetH - 26, targetW - 20);
+      ctx.fillText(line3, 10, targetH - 9, targetW - 20);
+
+      compressedBase64 = canvas.toDataURL('image/jpeg', 0.72);
+      stopLiveCamera();
+
+      video.classList.add('hidden');
+      const preview = document.getElementById('photoPreview');
+      preview.src = compressedBase64;
+      preview.classList.remove('hidden');
+      document.getElementById('liveCamButtons').classList.add('hidden');
+      document.getElementById('btnStartCam').classList.add('hidden');
+      document.getElementById('btnRetake').classList.remove('hidden');
+    }
+
+    function retakePhoto() {
+      compressedBase64 = '';
+      stamp = '';
+      document.getElementById('photoPreview').classList.add('hidden');
+      document.getElementById('btnRetake').classList.add('hidden');
+      startLiveCamera(false);
+    }
+
+    /* ==================== GPS 2 TẦNG ==================== */
+    function requestGPS() {
+      if (gpsRequestInProgress) return;
+      const box = document.getElementById('gpsBox'), txt = document.getElementById('gpsText'), btn = document.getElementById('btnGps');
+      if (!navigator.geolocation) { box.className = 'status-box st-err'; txt.innerText = 'Trình duyệt không hỗ trợ GPS.'; return; }
+
+      gpsRequestInProgress = true;
+      hsLat = hsLng = hsAcc = liveDist = null;
+      if (compressedBase64) retakePhoto();
+      btn.disabled = true;
+      box.className = 'status-box st-wait';
+      txt.innerText = 'Đang dò vị trí GPS (tối đa 7 giây)...';
+
+      let settled = false;
+      const hardGuard = setTimeout(function() {
+        if (settled) return;
+        settled = true; gpsRequestInProgress = false; btn.disabled = false;
+        box.className = 'status-box st-err';
+        txt.innerHTML = '<strong>Hết thời gian dò GPS.</strong> Hãy bật Dịch vụ định vị cho trình duyệt rồi bấm <strong>Lấy GPS</strong> lại.';
+      }, 15000);
+
+      function onPosSuccess(pos) {
+        if (settled) return;
+        settled = true; clearTimeout(hardGuard); gpsRequestInProgress = false; btn.disabled = false;
+        hsLat = pos.coords.latitude; hsLng = pos.coords.longitude; hsAcc = Math.round(pos.coords.accuracy);
+        liveDist = Math.round(calcHaversine(sessionData.gvLat, sessionData.gvLng, hsLat, hsLng));
+        if (hsAcc > 0 && hsAcc <= 80 && liveDist <= sessionData.banKinh) {
+          box.className = 'status-box st-ok';
+          txt.innerHTML = '<strong>GPS hợp lệ:</strong> Cách GV ' + liveDist + 'm (sai số ~' + hsAcc + 'm)';
+        } else if (!hsAcc || hsAcc > 80) {
+          box.className = 'status-box st-warn';
+          txt.innerHTML = '<strong>GPS đang nhiễu:</strong> Cách ' + liveDist + 'm (sai số ~' + hsAcc + 'm)';
+        } else {
+          box.className = 'status-box st-err';
+          txt.innerHTML = '<strong>Cảnh báo quá xa:</strong> Cách GV ' + liveDist + 'm (giới hạn ' + sessionData.banKinh + 'm)';
+        }
+      }
+
+      function onFinalError(err) {
+        if (settled) return;
+        settled = true; clearTimeout(hardGuard); gpsRequestInProgress = false; btn.disabled = false;
+        box.className = 'status-box st-err';
+        txt.innerHTML = err.code === 1
+          ? '<strong>Bị từ chối quyền Vị trí.</strong> Bật Dịch vụ định vị cho trình duyệt rồi bấm Lấy GPS.'
+          : '<strong>Chưa định vị được GPS.</strong> Hãy bật Wi-Fi/4G và bấm Lấy GPS lại.';
+      }
+
+      navigator.geolocation.getCurrentPosition(onPosSuccess, function(err1) {
+        if (err1.code === 1) { onFinalError(err1); return; }
+        txt.innerText = 'Đang chuyển sang định vị nhanh qua Wi-Fi/4G...';
+        navigator.geolocation.getCurrentPosition(onPosSuccess, onFinalError, { enableHighAccuracy: false, timeout: 7000, maximumAge: 10000 });
+      }, { enableHighAccuracy: true, timeout: 7000, maximumAge: 10000 });
+    }
+
+    function getCurrentIdentity() {
+      if (sessionData.cheDo === 'DONG') {
+        const sel = document.getElementById('selStudent');
+        const opt = sel.options[sel.selectedIndex];
+        return opt ? { maHS: opt.value, hoTen: opt.dataset.hoten, lop: opt.dataset.lop } : { maHS: '', hoTen: '', lop: '' };
+      }
+      return {
+        maHS: document.getElementById('inpMaHS').value.trim(),
+        hoTen: document.getElementById('inpHoTen').value.trim(),
+        lop: document.getElementById('inpLop').value.trim()
+      };
+    }
+
+    function handleSubmit() {
+      const iden = getCurrentIdentity();
+      if (!iden.hoTen || !iden.lop) { alert('Vui lòng chọn hoặc nhập đầy đủ Họ tên và Lớp.'); return; }
+      if (!compressedBase64 || stamp !== JSON.stringify([iden, hsLat, hsLng, hsAcc])) {
+        alert('Vui lòng bấm "Chụp ảnh ngay" bằng Camera trực tiếp sau khi chọn/nhập xong thông tin.');
+        return;
+      }
+      if (hsLat === null || hsLng === null) {
+        if (sessionData.chanNgoaiVung) {
+          alert('Phiên này yêu cầu bắt buộc có GPS. Hãy bật Vị trí rồi bấm Lấy GPS.');
+          return;
+        }
+        if (!confirm('Điện thoại chưa lấy được GPS. Bạn vẫn muốn gửi ảnh minh chứng để giáo viên đối chiếu?')) return;
+      }
+
+      try { localStorage.setItem('dd32_last_student', JSON.stringify(iden)); } catch (e) {}
+
+      const btn = document.getElementById('btnSubmit');
+      btn.disabled = true;
+      btn.innerText = 'Đang gửi dữ liệu & tải ảnh...';
+
+      callApi('send', [{
+        sessionId: SESSION_ID,
+        submitTicket: submitTicket,
+        email: verifiedEmail,
+        captureSource: 'LIVE_CAMERA',
+        maHS: iden.maHS,
+        hoTen: iden.hoTen,
+        lop: iden.lop,
+        hsLat: hsLat,
+        hsLng: hsLng,
+        accuracy: hsAcc,
+        deviceId: getDeviceId(),
+        imageBase64: compressedBase64
+      }])
+        .then(function(res) {
+          btn.disabled = false;
+          btn.innerText = 'Gửi điểm danh';
+          if (!res.success) { alert(res.message); return; }
+          if (ticketTimer) clearInterval(ticketTimer);
+          stopLiveCamera();
+          document.getElementById('formView').classList.add('hidden');
+          document.getElementById('doneView').classList.remove('hidden');
+
+          let gpsMsg = 'Hợp lệ';
+          if (res.canhBaoGPS === 'QUA_XA') gpsMsg = 'Cảnh báo quá xa (GV sẽ kiểm tra)';
+          else if (res.canhBaoGPS === 'CAN_KIEM_TRA') gpsMsg = 'GPS nhiễu (GV sẽ đối chiếu)';
+          else if (res.canhBaoGPS === 'KHONG_CO_GPS') gpsMsg = 'Không có GPS (GV sẽ đối chiếu qua ảnh)';
+
+          const done = document.getElementById('doneDetails');
+          done.style.whiteSpace = 'pre-line';
+          done.textContent = [
+            res.hoTen + ' • ' + res.lop,
+            res.thoiGian,
+            gpsMsg + (res.khoangCach !== '' ? (' • ' + res.khoangCach + ' m') : ''),
+            res.trangThaiGio
+          ].join('\n');
+        })
+        .catch(function(err) {
+          btn.disabled = false;
+          btn.innerText = 'Gửi điểm danh';
+          alert('Lỗi gửi dữ liệu: ' + err.message);
+        });
+    }
+
+    function calcHaversine(lat1, lon1, lat2, lon2) {
+      const R = 6371000, toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+  </script>
+</body>
+</html>
